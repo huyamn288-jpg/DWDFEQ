@@ -30,9 +30,9 @@ import org.joml.Vector3f;
 
 // Phases:
 //  FALL    : comes from far away (drawn at VIEW distance until it is close)
-//  ACTIVE  : lands, digs a round crater, sucks in blocks from all sides (including above)
-//  SHRINK  : once everything is sucked in, the hole gets smaller and smaller
-//  BOOM    : a shockwave goes out from the center, destroying everything up to BOOM_RADIUS
+//  ACTIVE  : lands, digs a round crater, pulls real blocks in from all sides (including above)
+//  SHRINK  : once everything is sucked in, the hole gets smaller
+//  BOOM    : the explosion; a shockwave clears the whole column up to BOOM_RADIUS
 //  DONE
 public final class BlackHole {
 
@@ -49,24 +49,26 @@ public final class BlackHole {
 	private static final int FALL_TICKS = 200;
 	private static final int SPAWN_TICKS = 800;
 	private static final int SHRINK_TICKS = 120;
-	private static final int BOOM_TICKS = 200;  // 10 seconds: spread out so the server does not freeze
+	private static final int BOOM_TICKS = 200;        // 10 seconds: spread out so the server does not freeze
 	private static final double BOOM_RADIUS = 160.0;
 	private static final double SUCK_RADIUS = 60.0;
 	private static final double PULL = 4.5;
-	private static final int PICKUPS_PER_TICK = 12;   // blocks picked up from the world each tick
+	private static final int PICKUPS_PER_TICK = 12;   // blocks taken from the world each tick
 	private static final int SCAN_UP = 40;            // how high above the ground it looks for blocks
 	private static final int SCAN_DOWN = 3;
 
 	private static final double CRATER_MAX = 80.0;
 	private static final double CRATER_DEPTH = 12.0;
 	private static final int CRATER_TICKS = 1200;
-	private static final int THROWN_BLOCKS = 60;
 
 	private static class Piece {
 		double x, y, z, vx, vy, vz;
 		final BlockState state;
 		Piece(double x, double y, double z, BlockState state) {
-			this.x = x; this.y = y; this.z = z; this.state = state;
+			this.x = x;
+			this.y = y;
+			this.z = z;
+			this.state = state;
 		}
 	}
 
@@ -90,6 +92,7 @@ public final class BlackHole {
 		double craterR = 0;
 		double boomR = 0;
 		double scale = 1.0;
+		boolean displaysGone = false;
 
 		Hole(ServerLevel level, Vec3 start, Vec3 target, ServerPlayer player) {
 			this.level = level;
@@ -146,6 +149,7 @@ public final class BlackHole {
 		h.ring.setPos(p.x, p.y, p.z);
 		h.halo.setPos(p.x, p.y, p.z);
 		h.disk.setPos(p.x, p.y, p.z);
+
 		h.core.setTransformation(new Transformation(new Vector3f(0, 0, 0), new Quaternionf(),
 				new Vector3f((float) (CORE_RADIUS * 2 * f), (float) (CORE_RADIUS * 2 * f), (float) (CORE_RADIUS * 2 * f)),
 				new Quaternionf()));
@@ -153,7 +157,7 @@ public final class BlackHole {
 				new Vector3f((float) (RING_SIZE * f), (float) (RING_SIZE * f), 1f), new Quaternionf()));
 		h.halo.setTransformation(new Transformation(new Vector3f(0, 0, 0), new Quaternionf(),
 				new Vector3f((float) (HALO_SIZE * f), (float) (HALO_SIZE * f), 1f), new Quaternionf()));
-		// Rotated 90 degrees around X so the disk lies flat, tilted a little so it reads as a disk
+		// Rotated so the disk lies flat, tilted a little so it reads as a disk
 		h.disk.setTransformation(new Transformation(new Vector3f(0, 0, 0),
 				new Quaternionf().rotationX((float) (Math.PI / 2 - 0.18)),
 				new Vector3f((float) (DISK_SIZE * f), (float) (DISK_SIZE * f), 1f), new Quaternionf()));
@@ -245,7 +249,7 @@ public final class BlackHole {
 		h.level.playSound(null, t.x, t.y, t.z, SoundEvents.GENERIC_EXPLODE, SoundSource.BLOCKS, 8.0f, 0.6f);
 	}
 
-	// Sucking phase: crater grows, blocks are pulled in, then the hole waits until nothing is left
+	// Sucking phase: the crater grows, blocks are pulled in, then the hole waits until nothing is left
 	private static void active(Hole h) {
 		updateVisual(h, h.center);
 		growCrater(h);
@@ -266,7 +270,7 @@ public final class BlackHole {
 		}
 	}
 
-	// The hole gets smaller and smaller before exploding
+	// The hole gets smaller before exploding
 	private static void shrink(Hole h) {
 		double t = Math.min(1.0, h.phaseAge / (double) SHRINK_TICKS);
 		h.scale = 1.0 - 0.8 * t;
@@ -284,6 +288,7 @@ public final class BlackHole {
 			h.level.sendParticles(ParticleTypes.LARGE_SMOKE, h.center.x, h.center.y + 3, h.center.z, 400, 15.0, 4.0, 15.0, 0.1);
 			h.level.playSound(null, h.center.x, h.center.y, h.center.z,
 					SoundEvents.GENERIC_EXPLODE, SoundSource.BLOCKS, 10.0f, 0.4f);
+
 			int R = (int) Math.ceil(BOOM_RADIUS);
 			int cx = (int) Math.floor(h.target.x);
 			int cz = (int) Math.floor(h.target.z);
@@ -299,7 +304,7 @@ public final class BlackHole {
 	private static void boom(Hole h) {
 		Vec3 t = h.target;
 		double prev = h.boomR;
-		double next = Math.min(BOOM_RADIUS, BOOM_RADIUS * ((h.phaseAge) / (double) BOOM_TICKS));
+		double next = Math.min(BOOM_RADIUS, BOOM_RADIUS * (h.phaseAge / (double) BOOM_TICKS));
 		h.boomR = next;
 
 		int cx = (int) Math.floor(t.x);
